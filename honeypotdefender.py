@@ -1,5 +1,5 @@
 """
-honeypot_defender.py
+honeypotdefender.py
 ---------------------
 Decoy-credential honeypot for Windows.
 
@@ -44,6 +44,7 @@ import urllib.parse
 from pathlib import Path
 
 import psutil
+import win32api
 import win32evtlog
 import win32security
 import win32con
@@ -276,6 +277,20 @@ def require_admin():
         sys.exit(1)
 
 
+def enable_privilege(name: str):
+    """Running as Administrator is not enough on its own -- privileges like
+    SeSecurityPrivilege exist on the admin token but are disabled by
+    default and must be explicitly enabled before SACL calls will work."""
+    h_token = win32security.OpenProcessToken(
+        win32api.GetCurrentProcess(),
+        win32con.TOKEN_ADJUST_PRIVILEGES | win32con.TOKEN_QUERY,
+    )
+    priv_id = win32security.LookupPrivilegeValue(None, name)
+    win32security.AdjustTokenPrivileges(
+        h_token, False, [(priv_id, win32con.SE_PRIVILEGE_ENABLED)]
+    )
+
+
 # --------------------------------------------------------------------------
 # Step 1: plant decoys
 # --------------------------------------------------------------------------
@@ -330,6 +345,7 @@ def add_read_audit_sacl(path: Path):
 
 
 def instrument_decoys(paths):
+    enable_privilege("SeSecurityPrivilege")
     enable_system_auditing()
     for p in paths:
         try:
